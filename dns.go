@@ -21,7 +21,7 @@ func handleDNS(localConn net.Conn) {
 	qtype := getDNSQueryType(query)
 
 	if *flagVerbose {
-		log.Printf("DNS query: %s (type=%d)", domain, qtype)
+		log.Printf("[dns] query %s (type=%d)", domain, qtype)
 	}
 
 	// For AAAA (type 28) and other non-A queries:
@@ -48,7 +48,7 @@ func handleDNS(localConn net.Conn) {
 	if !shouldProxy(domain) {
 		// Not in proxy list: forward to real DNS, return real IP
 		if *flagVerbose {
-			log.Printf("DNS: %s -> real DNS (direct)", domain)
+			log.Printf("[dns] %s -> direct", domain)
 		}
 		forwardDNS(localConn, query)
 		return
@@ -57,17 +57,17 @@ func handleDNS(localConn net.Conn) {
 	// Domain should be proxied: allocate fake IP
 	fakeIP, err := fakePool.allocate(domain)
 	if err != nil {
-		log.Printf("DNS fake IP alloc error for %s: %v", domain, err)
+		log.Printf("[dns] alloc error %s: %v", domain, err)
 		return
 	}
 
 	if *flagVerbose {
-		log.Printf("DNS: %s -> %s (proxy)", domain, fakeIP)
+		log.Printf("[dns] %s -> %s (proxy)", domain, fakeIP)
 	}
 
 	resp, err := buildDNSResponse(query, fakeIP)
 	if err != nil {
-		log.Printf("DNS build response error: %v", err)
+		log.Printf("[dns] build response error: %v", err)
 		return
 	}
 
@@ -78,21 +78,21 @@ func handleDNS(localConn net.Conn) {
 func forwardDNS(localConn net.Conn, query []byte) {
 	dnsConn, err := net.DialTimeout("udp", *flagDNS, 5*time.Second)
 	if err != nil {
-		log.Printf("DNS forward dial error: %v", err)
+		log.Printf("[dns] forward dial error: %v", err)
 		return
 	}
 	defer dnsConn.Close()
 
 	dnsConn.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := dnsConn.Write(query); err != nil {
-		log.Printf("DNS forward write error: %v", err)
+		log.Printf("[dns] forward write error: %v", err)
 		return
 	}
 
 	buf := make([]byte, 4096)
 	n, err := dnsConn.Read(buf)
 	if err != nil {
-		log.Printf("DNS forward read error: %v", err)
+		log.Printf("[dns] forward read error: %v", err)
 		return
 	}
 

@@ -40,7 +40,7 @@ func tunToStack(dev tun.Device, ep *channel.Endpoint, mtu int) {
 	for {
 		n, err := dev.Read(bufs, sizes, offset)
 		if err != nil {
-			log.Printf("TUN read error: %v", err)
+			log.Printf("[tun] read error: %v", err)
 			return
 		}
 		for i := 0; i < n; i++ {
@@ -81,7 +81,7 @@ func stackToTUN(dev tun.Device, ep *channel.Endpoint, ctx context.Context) {
 		bufs := [][]byte{buf}
 		if _, err := dev.Write(bufs, offset); err != nil {
 			if *flagVerbose {
-				log.Printf("TUN write error: %v", err)
+				log.Printf("[tun] write error: %v", err)
 			}
 		}
 		pkt.DecRef()

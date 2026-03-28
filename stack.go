@@ -117,7 +117,7 @@ func createStack(dev interface{}, tunAddr string, mtu int, proxyType, proxyAddr,
 		dst := net.JoinHostPort(host, dstPort)
 
 		if *flagVerbose {
-			log.Printf("TCP: %s -> %s", id.RemoteAddress, dst)
+			log.Printf("[tcp] %s -> %s", id.RemoteAddress, dst)
 		}
 		go handleTCP(conn, dst, proxyType, proxyAddr)
 	})
@@ -137,7 +137,7 @@ func createStack(dev interface{}, tunAddr string, mtu int, proxyType, proxyAddr,
 			go handleDNS(conn)
 		} else {
 			if *flagVerbose {
-				log.Printf("UDP: %s:%d -> %s:%d (dropped, non-DNS)",
+				log.Printf("[udp] %s:%d -> %s:%d (dropped)",
 					id.RemoteAddress, id.RemotePort, id.LocalAddress, id.LocalPort)
 			}
 			conn.Close()
