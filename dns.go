@@ -16,30 +16,44 @@ func handleDNS(localConn net.Conn) {
 		return
 	}
 
+	query := buf[:n]
+	domain := parseDNSName(query)
+	qtype := getDNSQueryType(query)
+
 	if *flagVerbose {
-		log.Printf("DNS query: %d bytes", n)
+		log.Printf("DNS query: %s (type=%d)", domain, qtype)
 	}
 
-	// Forward DNS query directly to the configured DNS server
-	// (bypassing SOCKS5 for reliability and speed)
-	dnsConn, err := net.DialTimeout("udp", *flagDNS, 5*time.Second)
+	// Only handle A records (type 1) with fake IP
+	// For AAAA (type 28) and others, return empty response to avoid IPv6 issues
+	if qtype != 1 {
+		// Return NXDOMAIN for non-A queries
+		resp := make([]byte, n)
+		copy(resp, query)
+		resp[2] = 0x81 // QR=1, RD=1
+		resp[3] = 0x83 // RA=1, RCODE=3 (NXDOMAIN)
+		resp[6], resp[7] = 0, 0 // ANCOUNT = 0
+		localConn.Write(resp)
+		return
+	}
+
+	// Allocate a fake IP for this domain
+	fakeIP, err := fakePool.allocate(domain)
 	if err != nil {
-		log.Printf("DNS dial error: %v", err)
-		return
-	}
-	defer dnsConn.Close()
-
-	dnsConn.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := dnsConn.Write(buf[:n]); err != nil {
-		log.Printf("DNS write error: %v", err)
+		log.Printf("DNS fake IP alloc error for %s: %v", domain, err)
 		return
 	}
 
-	n, err = dnsConn.Read(buf)
+	if *flagVerbose {
+		log.Printf("DNS: %s -> %s (fake)", domain, fakeIP)
+	}
+
+	// Build and send fake DNS response
+	resp, err := buildDNSResponse(query, fakeIP)
 	if err != nil {
-		log.Printf("DNS read error: %v", err)
+		log.Printf("DNS build response error: %v", err)
 		return
 	}
 
-	localConn.Write(buf[:n])
+	localConn.Write(resp)
 }

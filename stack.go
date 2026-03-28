@@ -106,10 +106,16 @@ func createStack(dev interface{}, tunAddr string, mtu int, proxyType, proxyAddr,
 		r.Complete(false)
 		conn := gonet.NewTCPConn(&wq, endpoint)
 
-		dst := net.JoinHostPort(
-			id.LocalAddress.String(),
-			itoa(int(id.LocalPort)),
-		)
+		dstIP := id.LocalAddress.String()
+		dstPort := itoa(int(id.LocalPort))
+
+		// If the destination is a fake IP, resolve it to the original domain
+		host := dstIP
+		if domain := fakePool.lookup(dstIP); domain != "" {
+			host = domain
+		}
+		dst := net.JoinHostPort(host, dstPort)
+
 		if *flagVerbose {
 			log.Printf("TCP: %s -> %s", id.RemoteAddress, dst)
 		}
