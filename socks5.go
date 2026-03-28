@@ -53,13 +53,14 @@ func handleTCP(localConn net.Conn, dst, proxyType, proxyAddr string) {
 	}
 
 	if err != nil {
-		if *flagVerbose {
-			log.Printf("%s connect %s: %v", proxyType, dst, err)
-		}
+		log.Printf("%s connect %s: %v", proxyType, dst, err)
 		return
 	}
 	defer remoteConn.Close()
 
+	if *flagVerbose {
+		log.Printf("%s tunnel established: %s", proxyType, dst)
+	}
 	relay(localConn, remoteConn)
 }
 
