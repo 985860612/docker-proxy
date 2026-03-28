@@ -81,4 +81,7 @@ func restoreRoutes(socks5Addr, dnsAddr string) {
 			log.Printf("restore route %v: %s: %v", args, string(out), err)
 		}
 	}
+
+	// Revert DNS settings on tun0
+	exec.Command("resolvectl", "revert", "tun0").Run()
 }
