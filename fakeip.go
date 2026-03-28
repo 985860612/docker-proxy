@@ -21,9 +21,9 @@ type fakeIPPool struct {
 var fakePool = &fakeIPPool{
 	ipToDomain: make(map[string]string),
 	domainToIP: make(map[string]string),
-	// 198.18.0.0/15 range, skip .0.0 and .0.1 (used by TUN interface)
-	baseIP: ipToUint32(net.IPv4(198, 18, 0, 2)),
-	nextIP: ipToUint32(net.IPv4(198, 18, 0, 2)),
+	// 198.18.0.0/15 range, skip .0.0-.0.9 (reserved for TUN interface and DNS)
+	baseIP: ipToUint32(net.IPv4(198, 18, 0, 10)),
+	nextIP: ipToUint32(net.IPv4(198, 18, 0, 10)),
 	maxIP:  ipToUint32(net.IPv4(198, 19, 255, 254)),
 }
 
