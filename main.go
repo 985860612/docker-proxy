@@ -6,16 +6,22 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
 var (
 	flagProxy   = flag.String("proxy", "http://127.0.0.1:1080", "upstream proxy address (http://host:port or socks5://host:port)")
-	flagDNS     = flag.String("dns", "8.8.8.8:53", "DNS server address")
+	flagDomains = flag.String("domains", "", "comma-separated domain suffixes to proxy (e.g. docker.io,google.com). empty = proxy all")
+	flagDNS     = flag.String("dns", "8.8.8.8:53", "DNS server address for non-proxied domains")
 	flagTunAddr = flag.String("addr", "198.18.0.1", "TUN device IP address")
 	flagMTU     = flag.Int("mtu", 1500, "TUN device MTU")
 	flagVerbose = flag.Bool("v", false, "verbose logging")
 )
+
+// proxyDomains holds the list of domain suffixes to proxy.
+// Empty means proxy everything.
+var proxyDomains []string
 
 func main() {
 	flag.Parse()
@@ -25,10 +31,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Parse domain rules
+	if *flagDomains != "" {
+		for _, d := range strings.Split(*flagDomains, ",") {
+			d = strings.TrimSpace(strings.ToLower(d))
+			if d != "" {
+				proxyDomains = append(proxyDomains, d)
+			}
+		}
+	}
+
 	proxyType, proxyAddr := parseProxyURL(*flagProxy)
 
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	log.Printf("starting tunproxy: proxy=%s (%s) dns=%s", proxyAddr, proxyType, *flagDNS)
+	if len(proxyDomains) > 0 {
+		log.Printf("starting tunproxy: proxy=%s (%s) domains=%s", proxyAddr, proxyType, strings.Join(proxyDomains, ","))
+	} else {
+		log.Printf("starting tunproxy: proxy=%s (%s) mode=global", proxyAddr, proxyType)
+	}
 
 	// Step 1: Save current routes
 	if err := saveRoutes(); err != nil {
@@ -64,7 +84,12 @@ func main() {
 		restoreRoutes(proxyAddr, *flagDNS)
 		log.Fatalf("failed to setup routes: %v", err)
 	}
-	log.Println("routes configured, all traffic now goes through TUN")
+
+	if len(proxyDomains) > 0 {
+		log.Println("routes configured, only matched domains go through proxy")
+	} else {
+		log.Println("routes configured, all traffic goes through proxy")
+	}
 	log.Println("press Ctrl+C to stop")
 
 	// Wait for signal
@@ -76,4 +101,19 @@ func main() {
 	ctx()
 	restoreRoutes(proxyAddr, *flagDNS)
 	log.Println("routes restored, bye")
+}
+
+// shouldProxy checks if a domain should be proxied.
+// Returns true if proxyDomains is empty (proxy all) or domain matches any suffix.
+func shouldProxy(domain string) bool {
+	if len(proxyDomains) == 0 {
+		return true
+	}
+	domain = strings.ToLower(domain)
+	for _, suffix := range proxyDomains {
+		if domain == suffix || strings.HasSuffix(domain, "."+suffix) {
+			return true
+		}
+	}
+	return false
 }

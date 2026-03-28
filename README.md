@@ -41,14 +41,17 @@ go build -o tunproxy .
 # 基本用法（HTTP 代理）
 sudo ./tunproxy -proxy http://127.0.0.1:7897
 
+# 全局模式：所有流量走代理
+sudo ./tunproxy -proxy http://127.0.0.1:7897
+
+# 分流模式（推荐）：只有指定域名走代理，其他流量不受影响
+sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io,docker.com,google.com,googleapis.com,gcr.io,ghcr.io
+
 # SOCKS5 代理
-sudo ./tunproxy -proxy socks5://127.0.0.1:1080
+sudo ./tunproxy -proxy socks5://127.0.0.1:1080 -domains docker.io
 
 # 详细日志
-sudo ./tunproxy -proxy http://127.0.0.1:7897 -v
-
-# 自定义参数
-sudo ./tunproxy -proxy http://127.0.0.1:7897 -dns 1.1.1.1:53 -mtu 1400
+sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io -v
 
 # 停止：Ctrl+C，路由和 DNS 自动恢复
 ```
@@ -58,16 +61,29 @@ sudo ./tunproxy -proxy http://127.0.0.1:7897 -dns 1.1.1.1:53 -mtu 1400
 | 参数 | 默认值 | 说明 |
 |------|--------|------|
 | `-proxy` | `http://127.0.0.1:1080` | 上游代理地址，支持 `http://` 和 `socks5://` |
-| `-dns` | `8.8.8.8:53` | DNS 服务器（仅作为备用，实际使用 Fake-IP） |
+| `-domains` | _(空=全局)_ | 逗号分隔的域名后缀，只有匹配的域名走代理 |
+| `-dns` | `8.8.8.8:53` | DNS 服务器，用于非代理域名的真实解析 |
 | `-addr` | `198.18.0.1` | TUN 设备 IP 地址 |
 | `-mtu` | `1500` | TUN 设备 MTU |
 | `-v` | `false` | 启用详细日志 |
 
-## 典型场景：Docker 拉取镜像
+### 分流模式 vs 全局模式
+
+| | 分流模式 (`-domains`) | 全局模式（默认） |
+|---|---|---|
+| 路由 | 只有 198.18.0.0/15 走 TUN | 所有流量走 TUN |
+| DNS | 匹配域名返回 fake IP，其他走真实 DNS | 所有域名返回 fake IP |
+| 系统影响 | 极小，不影响其他应用 | 所有网络流量经过代理 |
+| 适用场景 | 只需 Docker/Google 走代理 | 需要全局翻墙 |
+
+## 典型场景
+
+### Docker 拉取镜像（推荐用分流模式）
 
 ```bash
-# 终端 1：启动代理
-sudo ./tunproxy -proxy http://10.105.15.198:7897
+# 终端 1：只代理 Docker 相关域名
+sudo ./tunproxy -proxy http://10.105.15.198:7897 \
+  -domains docker.io,docker.com,gcr.io,ghcr.io,k8s.io,nvcr.io
 
 # 终端 2：直接拉取，无需配置 Docker
 docker pull nginx:alpine

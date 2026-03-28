@@ -15,14 +15,12 @@ var (
 
 // saveRoutes captures the current default gateway before we modify routing.
 func saveRoutes() error {
-	// ip route show default -> "default via 192.168.1.1 dev eth0 ..."
 	out, err := exec.Command("ip", "route", "show", "default").Output()
 	if err != nil {
 		return fmt.Errorf("ip route show default: %w", err)
 	}
 
 	fields := strings.Fields(strings.TrimSpace(string(out)))
-	// Parse: default via <gateway> dev <interface> ...
 	for i, f := range fields {
 		if f == "via" && i+1 < len(fields) {
 			savedGateway = fields[i+1]
@@ -38,19 +36,33 @@ func saveRoutes() error {
 	return nil
 }
 
-// setupRoutes configures the routing table to send all traffic through the TUN.
-func setupRoutes(tunName, socks5Addr, dnsAddr string) error {
-	socks5IP, _, _ := net.SplitHostPort(socks5Addr)
+// setupRoutes configures routing.
+//
+// Split mode (-domains set): only fake IP range (198.18.0.0/15) goes through TUN.
+// The TUN interface already has this route from 'ip addr add'. Only DNS is redirected
+// via resolvectl. Non-matching domains get real IPs that route normally.
+//
+// Global mode (-domains empty): all traffic goes through TUN via 0.0.0.0/1 + 128.0.0.0/1.
+func setupRoutes(tunName, proxyAddr, dnsAddr string) error {
+	proxyIP, _, _ := net.SplitHostPort(proxyAddr)
 	dnsIP, _, _ := net.SplitHostPort(dnsAddr)
 
-	commands := [][]string{
-		// Host route for SOCKS5 proxy -> original gateway (avoid loop)
-		{"ip", "route", "add", socks5IP + "/32", "via", savedGateway, "dev", savedInterface},
-		// Host route for DNS server -> original gateway (avoid loop)
-		{"ip", "route", "add", dnsIP + "/32", "via", savedGateway, "dev", savedInterface},
-		// Route all traffic through TUN (two halves of address space)
-		{"ip", "route", "add", "0.0.0.0/1", "dev", tunName},
-		{"ip", "route", "add", "128.0.0.0/1", "dev", tunName},
+	var commands [][]string
+
+	if len(proxyDomains) == 0 {
+		// Global mode: route everything through TUN
+		commands = [][]string{
+			{"ip", "route", "add", proxyIP + "/32", "via", savedGateway, "dev", savedInterface},
+			{"ip", "route", "add", dnsIP + "/32", "via", savedGateway, "dev", savedInterface},
+			{"ip", "route", "add", "0.0.0.0/1", "dev", tunName},
+			{"ip", "route", "add", "128.0.0.0/1", "dev", tunName},
+		}
+	} else {
+		// Split mode: only need host route for DNS server bypass
+		// Fake IP range (198.18.0.0/15) is already routed through TUN by configureTUN
+		commands = [][]string{
+			{"ip", "route", "add", dnsIP + "/32", "via", savedGateway, "dev", savedInterface},
+		}
 	}
 
 	for _, args := range commands {
@@ -64,15 +76,23 @@ func setupRoutes(tunName, socks5Addr, dnsAddr string) error {
 }
 
 // restoreRoutes removes the routes we added.
-func restoreRoutes(socks5Addr, dnsAddr string) {
-	socks5IP, _, _ := net.SplitHostPort(socks5Addr)
+func restoreRoutes(proxyAddr, dnsAddr string) {
+	proxyIP, _, _ := net.SplitHostPort(proxyAddr)
 	dnsIP, _, _ := net.SplitHostPort(dnsAddr)
 
-	commands := [][]string{
-		{"ip", "route", "del", "0.0.0.0/1"},
-		{"ip", "route", "del", "128.0.0.0/1"},
-		{"ip", "route", "del", socks5IP + "/32"},
-		{"ip", "route", "del", dnsIP + "/32"},
+	var commands [][]string
+
+	if len(proxyDomains) == 0 {
+		commands = [][]string{
+			{"ip", "route", "del", "0.0.0.0/1"},
+			{"ip", "route", "del", "128.0.0.0/1"},
+			{"ip", "route", "del", proxyIP + "/32"},
+			{"ip", "route", "del", dnsIP + "/32"},
+		}
+	} else {
+		commands = [][]string{
+			{"ip", "route", "del", dnsIP + "/32"},
+		}
 	}
 
 	for _, args := range commands {
