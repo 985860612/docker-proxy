@@ -95,18 +95,6 @@ func buildDNSResponse(query []byte, fakeIP net.IP) ([]byte, error) {
 		return nil, fmt.Errorf("query too short")
 	}
 
-	// Copy the query as the basis for our response
-	resp := make([]byte, len(query)+16) // room for one A record answer
-	copy(resp, query)
-
-	// Set response flags: QR=1, AA=1, RD=1, RA=1
-	resp[2] = 0x85 // QR=1, Opcode=0, AA=1, TC=0, RD=1
-	resp[3] = 0x80 // RA=1, Z=0, RCODE=0
-
-	// Set answer count = 1
-	resp[6] = 0
-	resp[7] = 1
-
 	// Find end of question section
 	pos := 12
 	for pos < len(query) {
@@ -123,21 +111,40 @@ func buildDNSResponse(query []byte, fakeIP net.IP) ([]byte, error) {
 		return nil, fmt.Errorf("malformed DNS query")
 	}
 
-	// Append answer: pointer to name in query + A record
+	// Answer: pointer to name in query + A record
 	answer := []byte{
 		0xC0, 0x0C, // pointer to name at offset 12
 		0x00, 0x01, // TYPE A
 		0x00, 0x01, // CLASS IN
-		0x00, 0x00, 0x00, 0x01, // TTL = 1 second (short TTL for fake IPs)
+		0x00, 0x00, 0x00, 0x3C, // TTL = 60 seconds
 		0x00, 0x04, // RDLENGTH = 4
 	}
 	answer = append(answer, fakeIP.To4()...)
 
-	result := make([]byte, pos+len(answer))
-	copy(result, resp[:pos])
-	copy(result[pos:], answer)
+	// Build response: header + question (from query) + answer
+	resp := make([]byte, pos+len(answer))
+	copy(resp[:pos], query[:pos])
 
-	return result, nil
+	// Set response flags
+	resp[2] = 0x81 // QR=1, Opcode=0, AA=0, TC=0, RD=1
+	resp[3] = 0x80 // RA=1, Z=0, RCODE=0
+
+	// QDCOUNT = 1 (keep from query)
+	resp[4] = 0
+	resp[5] = 1
+	// ANCOUNT = 1
+	resp[6] = 0
+	resp[7] = 1
+	// NSCOUNT = 0
+	resp[8] = 0
+	resp[9] = 0
+	// ARCOUNT = 0
+	resp[10] = 0
+	resp[11] = 0
+
+	copy(resp[pos:], answer)
+
+	return resp, nil
 }
 
 // parseDNSName extracts the queried domain name from a DNS query.

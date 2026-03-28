@@ -25,14 +25,16 @@ func handleDNS(localConn net.Conn) {
 	}
 
 	// Only handle A records (type 1) with fake IP
-	// For AAAA (type 28) and others, return empty response to avoid IPv6 issues
+	// For AAAA (type 28) and others, return empty answer (NOERROR, 0 answers)
+	// to avoid IPv6 and signal domain exists but no record of this type
 	if qtype != 1 {
-		// Return NXDOMAIN for non-A queries
 		resp := make([]byte, n)
 		copy(resp, query)
 		resp[2] = 0x81 // QR=1, RD=1
-		resp[3] = 0x83 // RA=1, RCODE=3 (NXDOMAIN)
+		resp[3] = 0x80 // RA=1, RCODE=0 (NOERROR)
 		resp[6], resp[7] = 0, 0 // ANCOUNT = 0
+		resp[8], resp[9] = 0, 0 // NSCOUNT = 0
+		resp[10], resp[11] = 0, 0 // ARCOUNT = 0
 		localConn.Write(resp)
 		return
 	}
