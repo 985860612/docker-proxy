@@ -28,18 +28,22 @@ var (
 var proxyDomains []string
 
 func main() {
-	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: tunproxy [options]\n")
-		fmt.Fprintf(os.Stderr, "       tunproxy stop        stop background tunproxy\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		flag.PrintDefaults()
-	}
+	flag.Usage = printUsage
 	flag.Parse()
 
-	// Handle "stop" subcommand
-	if flag.NArg() > 0 && flag.Arg(0) == "stop" {
-		stopDaemon()
-		return
+	// Handle subcommands
+	if flag.NArg() > 0 {
+		switch flag.Arg(0) {
+		case "stop":
+			stopDaemon()
+			return
+		case "status":
+			showStatus()
+			return
+		case "help":
+			printHelp()
+			return
+		}
 	}
 
 	if os.Getuid() != 0 {
@@ -218,4 +222,155 @@ func stopDaemon() {
 
 	fmt.Printf("tunproxy stopped (pid=%d)\n", pid)
 	os.Remove(pidFile)
+}
+
+// showStatus prints whether tunproxy is running.
+func showStatus() {
+	pidFile := *flagPidFile
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		fmt.Println("tunproxy is not running")
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		fmt.Println("tunproxy is not running (invalid pid file)")
+		return
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil || proc.Signal(syscall.Signal(0)) != nil {
+		fmt.Println("tunproxy is not running (stale pid file)")
+		os.Remove(pidFile)
+		return
+	}
+	fmt.Printf("tunproxy is running (pid=%d)\n", pid)
+	fmt.Printf("  log: %s\n", *flagLogFile)
+}
+
+func printUsage() {
+	fmt.Fprintf(os.Stderr, `tunproxy - TUN-based transparent proxy
+
+Usage:
+  sudo tunproxy [options]         start proxy
+  sudo tunproxy stop              stop background proxy
+  tunproxy status                 check if proxy is running
+  tunproxy help                   show detailed help
+
+Options:
+`)
+	flag.PrintDefaults()
+}
+
+func printHelp() {
+	fmt.Print(`tunproxy - TUN-based transparent proxy tool
+
+  Create a TUN virtual network interface to transparently proxy traffic
+  through HTTP CONNECT or SOCKS5 upstream proxy. Uses Fake-IP DNS to
+  ensure proxy servers route by domain name, not by IP address.
+
+USAGE
+
+  sudo tunproxy [options]
+  sudo tunproxy stop
+  tunproxy status
+  tunproxy help
+
+COMMANDS
+
+  stop      Stop background tunproxy (reads PID from -pid file)
+  status    Check if tunproxy is running
+  help      Show this help message
+
+OPTIONS
+
+  -proxy <url>        Upstream proxy address
+                      Supports http:// and socks5:// schemes
+                      Default: http://127.0.0.1:1080
+
+  -domains <list>     Comma-separated domain suffixes to proxy
+                      Only matched domains go through proxy, others direct
+                      Empty = proxy all traffic (global mode)
+
+  -d                  Run in background (daemon mode)
+                      Logs written to -log file, PID saved to -pid file
+
+  -dns <addr>         DNS server for real lookups (non-proxied domains)
+                      Default: 8.8.8.8:53
+
+  -log <path>         Log file path (used in daemon mode)
+                      Default: /tmp/tunproxy.log
+
+  -pid <path>         PID file path
+                      Default: /tmp/tunproxy.pid
+
+  -addr <ip>          TUN device IP address
+                      Default: 198.18.0.1
+
+  -mtu <size>         TUN device MTU
+                      Default: 1500
+
+  -v                  Verbose logging (show DNS queries, TCP connections)
+
+EXAMPLES
+
+  # Proxy only Docker traffic (recommended, minimal system impact)
+  sudo tunproxy -proxy http://10.0.0.1:7897 \
+    -domains docker.io,docker.com,gcr.io,ghcr.io,nvcr.io,k8s.io
+
+  # Proxy Docker + Google
+  sudo tunproxy -proxy http://10.0.0.1:7897 \
+    -domains docker.io,docker.com,google.com,googleapis.com,ghcr.io
+
+  # Global proxy (all traffic)
+  sudo tunproxy -proxy socks5://127.0.0.1:1080
+
+  # Background mode
+  sudo tunproxy -d -proxy http://10.0.0.1:7897 -domains docker.io
+  sudo tunproxy stop
+
+  # Check status
+  tunproxy status
+
+  # Verbose mode for debugging
+  sudo tunproxy -proxy http://10.0.0.1:7897 -domains docker.io -v
+
+HOW IT WORKS
+
+  1. Creates a TUN virtual network interface (tun0/utun)
+  2. Redirects system DNS to TUN via resolvectl (Linux) or scutil (macOS)
+  3. DNS queries for matched domains return Fake IPs (198.18.0.0/15)
+     DNS queries for other domains are forwarded to real DNS server
+  4. TCP connections to Fake IPs are translated back to domain names
+     and forwarded through the upstream proxy using the domain name
+  5. Routes are automatically restored on Ctrl+C or 'tunproxy stop'
+
+  Split mode (-domains): only Fake IP range routes through TUN
+  Global mode (default):  all traffic routes through TUN
+
+COMMON DOMAIN LISTS
+
+  Docker:     docker.io,docker.com,gcr.io,ghcr.io,nvcr.io,k8s.io
+  Google:     google.com,googleapis.com,googlevideo.com,gstatic.com
+  GitHub:     github.com,githubusercontent.com,ghcr.io
+  AI/ML:      huggingface.co,openai.com,anthropic.com
+
+TROUBLESHOOTING
+
+  If tunproxy exits abnormally (e.g. SIGKILL), routes may be left broken.
+  Manual cleanup:
+
+    # Linux
+    sudo ip route del 0.0.0.0/1 2>/dev/null
+    sudo ip route del 128.0.0.0/1 2>/dev/null
+    sudo resolvectl revert tun0 2>/dev/null
+
+    # macOS
+    sudo route delete -net 0.0.0.0/1 2>/dev/null
+    sudo route delete -net 128.0.0.0/1 2>/dev/null
+
+PLATFORM SUPPORT
+
+  Linux   (x86_64, arm64)    tested
+  macOS   (Intel, Apple Silicon)  tested
+`)
 }
