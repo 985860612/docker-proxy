@@ -61,7 +61,7 @@ func handleTCP(localConn net.Conn, dst, proxyType, proxyAddr string) {
 	if *flagVerbose {
 		log.Printf("%s tunnel established: %s", proxyType, dst)
 	}
-	relay(localConn, remoteConn)
+	relay(localConn, remoteConn, dst)
 }
 
 func dialSOCKS5(proxyAddr, dst string) (net.Conn, error) {
@@ -124,19 +124,34 @@ func (c *bufferedConn) Read(b []byte) (int, error) {
 	return c.br.Read(b)
 }
 
-func relay(a, b net.Conn) {
+func relay(local, remote net.Conn, dst string) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	copyAndClose := func(dst, src net.Conn) {
+	go func() {
 		defer wg.Done()
-		io.Copy(dst, src)
-		if tc, ok := dst.(interface{ CloseWrite() error }); ok {
+		n, err := io.Copy(remote, local)
+		if *flagVerbose {
+			log.Printf("relay %s: local->remote %d bytes, err=%v", dst, n, err)
+		}
+		if tc, ok := remote.(interface{ CloseWrite() error }); ok {
 			tc.CloseWrite()
 		}
-	}
+	}()
 
-	go copyAndClose(b, a)
-	go copyAndClose(a, b)
+	go func() {
+		defer wg.Done()
+		n, err := io.Copy(local, remote)
+		if *flagVerbose {
+			log.Printf("relay %s: remote->local %d bytes, err=%v", dst, n, err)
+		}
+		if tc, ok := local.(interface{ CloseWrite() error }); ok {
+			tc.CloseWrite()
+		}
+	}()
+
 	wg.Wait()
+	if *flagVerbose {
+		log.Printf("relay %s: done", dst)
+	}
 }
