@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	flagSocks5  = flag.String("socks5", "127.0.0.1:1080", "upstream SOCKS5 proxy address")
+	flagProxy   = flag.String("proxy", "http://127.0.0.1:1080", "upstream proxy address (http://host:port or socks5://host:port)")
 	flagDNS     = flag.String("dns", "8.8.8.8:53", "DNS server address")
 	flagTunAddr = flag.String("addr", "198.18.0.1", "TUN device IP address")
 	flagMTU     = flag.Int("mtu", 1500, "TUN device MTU")
@@ -25,8 +25,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	proxyType, proxyAddr := parseProxyURL(*flagProxy)
+
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	log.Printf("starting tunproxy: socks5=%s dns=%s", *flagSocks5, *flagDNS)
+	log.Printf("starting tunproxy: proxy=%s (%s) dns=%s", proxyAddr, proxyType, *flagDNS)
 
 	// Step 1: Save current routes
 	if err := saveRoutes(); err != nil {
@@ -48,7 +50,7 @@ func main() {
 	}
 
 	// Step 4: Create gVisor network stack
-	s, ep, err := createStack(dev, *flagTunAddr, *flagMTU, *flagSocks5, *flagDNS)
+	s, ep, err := createStack(dev, *flagTunAddr, *flagMTU, proxyType, proxyAddr, *flagDNS)
 	if err != nil {
 		log.Fatalf("failed to create stack: %v", err)
 	}
@@ -58,8 +60,8 @@ func main() {
 	ctx := startBridge(dev, ep, *flagMTU)
 
 	// Step 6: Setup routes
-	if err := setupRoutes(tunName, *flagSocks5, *flagDNS); err != nil {
-		restoreRoutes(*flagSocks5, *flagDNS)
+	if err := setupRoutes(tunName, proxyAddr, *flagDNS); err != nil {
+		restoreRoutes(proxyAddr, *flagDNS)
 		log.Fatalf("failed to setup routes: %v", err)
 	}
 	log.Println("routes configured, all traffic now goes through TUN")
@@ -72,6 +74,6 @@ func main() {
 
 	log.Println("shutting down...")
 	ctx()
-	restoreRoutes(*flagSocks5, *flagDNS)
+	restoreRoutes(proxyAddr, *flagDNS)
 	log.Println("routes restored, bye")
 }

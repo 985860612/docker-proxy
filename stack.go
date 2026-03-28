@@ -24,7 +24,7 @@ func tcpipErr(err tcpip.Error) error {
 	return nil
 }
 
-func createStack(dev interface{}, tunAddr string, mtu int, socks5Addr, dnsAddr string) (*stack.Stack, *channel.Endpoint, error) {
+func createStack(dev interface{}, tunAddr string, mtu int, proxyType, proxyAddr, dnsAddr string) (*stack.Stack, *channel.Endpoint, error) {
 	// Create the gVisor userspace network stack
 	s := stack.New(stack.Options{
 		NetworkProtocols: []stack.NetworkProtocolFactory{
@@ -95,7 +95,7 @@ func createStack(dev interface{}, tunAddr string, mtu int, socks5Addr, dnsAddr s
 		if *flagVerbose {
 			log.Printf("TCP: %s -> %s", id.RemoteAddress, dst)
 		}
-		go handleTCP(conn, dst)
+		go handleTCP(conn, dst, proxyType, proxyAddr)
 	})
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpFwd.HandlePacket)
 
