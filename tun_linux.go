@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	// Linux TUN devices deliver raw IP packets with no extra header.
-	tunHeaderSize  = 0
-	tunDeviceName  = "tun0"
+	// Linux wireguard/tun uses a 10-byte virtio_net_hdr when vnet_hdr is enabled.
+	// The offset is needed for Read/Write even though the payload is raw IP.
+	tunHeaderSize = 10
+	tunDeviceName = "tun0"
 )
 
 func configureTUN(tunName, addr string) error {
