@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 
 	"golang.zx2c4.com/wireguard/tun"
@@ -12,23 +11,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
 
-// tunHeaderSize and tunDeviceName are platform-specific,
+// createTUN, configureTUN, writeTUNHeader, tunHeaderSize are platform-specific,
 // see tun_darwin.go / tun_linux.go
-
-func createTUN(mtu int) (tun.Device, string, error) {
-	dev, err := tun.CreateTUN(tunDeviceName, mtu)
-	if err != nil {
-		return nil, "", fmt.Errorf("CreateTUN: %w", err)
-	}
-	name, err := dev.Name()
-	if err != nil {
-		dev.Close()
-		return nil, "", fmt.Errorf("get TUN name: %w", err)
-	}
-	return dev, name, nil
-}
-
-// configureTUN is platform-specific, see tun_darwin.go / tun_linux.go
 
 // startBridge starts two goroutines that shuttle packets between the OS TUN
 // device and the gVisor channel endpoint. Returns a cancel function.

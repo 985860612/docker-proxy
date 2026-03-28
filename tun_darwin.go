@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os/exec"
+
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 const (
@@ -10,6 +12,19 @@ const (
 	tunHeaderSize  = 4
 	tunDeviceName  = "utun"
 )
+
+func createTUN(mtu int) (tun.Device, string, error) {
+	dev, err := tun.CreateTUN("utun", mtu)
+	if err != nil {
+		return nil, "", fmt.Errorf("CreateTUN: %w", err)
+	}
+	name, err := dev.Name()
+	if err != nil {
+		dev.Close()
+		return nil, "", fmt.Errorf("get TUN name: %w", err)
+	}
+	return dev, name, nil
+}
 
 func configureTUN(tunName, addr string) error {
 	cmd := exec.Command("ifconfig", tunName, addr, addr, "up")
