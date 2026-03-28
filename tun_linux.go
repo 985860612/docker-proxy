@@ -103,8 +103,11 @@ func configureTUN(tunName, addr string) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ip link set up: %s: %w", string(out), err)
 	}
-	// Set TUN as DNS interface so systemd-resolved sends queries through it
-	cmd = exec.Command("resolvectl", "dns", tunName, addr)
+	// Set TUN as DNS interface so systemd-resolved sends queries through it.
+	// Use a different IP in the TUN subnet (not the TUN IP itself) to ensure
+	// the DNS packets actually traverse the TUN device instead of loopback.
+	fakeDNSIP := "198.18.0.2"
+	cmd = exec.Command("resolvectl", "dns", tunName, fakeDNSIP)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		log.Printf("resolvectl dns: %s: %v (non-fatal)", string(out), err)
 	}
