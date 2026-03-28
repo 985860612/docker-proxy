@@ -77,6 +77,24 @@ func createStack(dev interface{}, tunAddr string, mtu int, proxyType, proxyAddr,
 	}})
 
 	// Set up TCP forwarder - intercepts all TCP connections
+	// Set TCP receive buffer size
+	{
+		opt := tcpip.TCPReceiveBufferSizeRangeOption{
+			Min:     4096,
+			Default: 212992,
+			Max:     4194304,
+		}
+		s.SetTransportProtocolOption(tcp.ProtocolNumber, &opt)
+	}
+	{
+		opt := tcpip.TCPSendBufferSizeRangeOption{
+			Min:     4096,
+			Default: 212992,
+			Max:     4194304,
+		}
+		s.SetTransportProtocolOption(tcp.ProtocolNumber, &opt)
+	}
+
 	tcpFwd := tcp.NewForwarder(s, 0, 4096, func(r *tcp.ForwarderRequest) {
 		id := r.ID()
 		var wq waiter.Queue

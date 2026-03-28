@@ -59,8 +59,24 @@ func handleTCP(localConn net.Conn, dst, proxyType, proxyAddr string) {
 	defer remoteConn.Close()
 
 	if *flagVerbose {
-		log.Printf("%s tunnel established: %s", proxyType, dst)
+		log.Printf("%s tunnel established: %s, starting relay", proxyType, dst)
 	}
+
+	// Test: try reading first byte from local to confirm gVisor conn is readable
+	buf := make([]byte, 32*1024)
+	n, err := localConn.Read(buf)
+	if err != nil {
+		log.Printf("relay %s: first read from local FAILED: %v", dst, err)
+		return
+	}
+	log.Printf("relay %s: first read from local OK, %d bytes", dst, n)
+
+	// Write the first chunk to remote
+	if _, err := remoteConn.Write(buf[:n]); err != nil {
+		log.Printf("relay %s: first write to remote FAILED: %v", dst, err)
+		return
+	}
+
 	relay(localConn, remoteConn, dst)
 }
 
