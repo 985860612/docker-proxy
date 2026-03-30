@@ -22,6 +22,7 @@ var (
 	flagDaemon  = flag.Bool("d", false, "run in background (daemon mode)")
 	flagLogFile = flag.String("log", "/tmp/tunproxy.log", "log file path (used in daemon mode)")
 	flagPidFile = flag.String("pid", "/tmp/tunproxy.pid", "PID file path")
+	flagConfig  = flag.String("c", "", "config file path (YAML)")
 )
 
 // proxyDomains holds the list of domain suffixes to proxy.
@@ -30,6 +31,14 @@ var proxyDomains []string
 func main() {
 	flag.Usage = printUsage
 	flag.Parse()
+
+	// Load config file if specified
+	if *flagConfig != "" {
+		if err := loadConfig(*flagConfig); err != nil {
+			fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
+			os.Exit(1)
+		}
+	}
 
 	// Handle subcommands
 	if flag.NArg() > 0 {
@@ -252,6 +261,7 @@ func printUsage() {
 
 Usage:
   sudo tunproxy [options]         start proxy
+  sudo tunproxy -c config.yaml   start with config file
   sudo tunproxy stop              stop background proxy
   tunproxy status                 check if proxy is running
   tunproxy help                   show detailed help
@@ -310,6 +320,32 @@ OPTIONS
                       Default: 1500
 
   -v                  Verbose logging (show DNS queries, TCP connections)
+
+  -c <path>           Load configuration from YAML file
+                      CLI flags override config file values
+
+CONFIG FILE
+
+  Use -c to load settings from a YAML file. CLI flags take priority
+  over config file values. Example config.yaml:
+
+    proxy: http://10.0.0.1:7897
+    domains:
+      - docker.io
+      - docker.com
+      - gcr.io
+      - ghcr.io
+    dns: 8.8.8.8:53
+    addr: 198.18.0.1
+    mtu: 1500
+    verbose: false
+    daemon: false
+    log: /tmp/tunproxy.log
+    pid: /tmp/tunproxy.pid
+
+  Usage:
+    sudo tunproxy -c config.yaml
+    sudo tunproxy -c config.yaml -proxy socks5://127.0.0.1:1080  # override proxy
 
 EXAMPLES
 

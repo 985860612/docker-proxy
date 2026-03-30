@@ -66,6 +66,36 @@ sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io -v
 | `-addr` | `198.18.0.1` | TUN 设备 IP 地址 |
 | `-mtu` | `1500` | TUN 设备 MTU |
 | `-v` | `false` | 启用详细日志 |
+| `-c` | _(空)_ | YAML 配置文件路径 |
+
+### 配置文件
+
+支持通过 YAML 配置文件加载参数，避免每次输入长命令行。CLI 参数优先级高于配置文件。
+
+```bash
+# 使用配置文件启动
+sudo ./tunproxy -c config.yaml
+
+# CLI 参数可覆盖配置文件中的值
+sudo ./tunproxy -c config.yaml -proxy socks5://127.0.0.1:1080
+```
+
+示例 `config.yaml`：
+
+```yaml
+proxy: http://10.105.15.198:7897
+domains:
+  - docker.io
+  - docker.com
+  - gcr.io
+  - ghcr.io
+  - k8s.io
+  - nvcr.io
+dns: 8.8.8.8:53
+verbose: false
+```
+
+所有字段均为可选，未指定的字段使用默认值。
 
 ### 分流模式 vs 全局模式
 
@@ -101,6 +131,7 @@ docker pull pytorch/pytorch:latest
 
 ```
 ├── main.go            # 入口，参数解析，信号处理
+├── config.go          # YAML 配置文件加载
 ├── tun.go             # TUN 设备与 gVisor 之间的数据桥接
 ├── tun_darwin.go      # macOS: TUN 创建和配置 (wireguard/tun)
 ├── tun_linux.go       # Linux: TUN 创建和配置 (/dev/net/tun)

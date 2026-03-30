@@ -1,0 +1,19 @@
+# tunproxy 配置文件示例
+# 使用方式: sudo tunproxy -c config.yaml
+# CLI 参数优先级高于配置文件
+
+proxy: http://10.105.15.198:7897
+domains:
+  - docker.io
+  - docker.com
+  - gcr.io
+  - ghcr.io
+  - k8s.io
+  - nvcr.io
+dns: 8.8.8.8:53
+# addr: 198.18.0.1
+# mtu: 1500
+# verbose: false
+# daemon: false
+# log: /tmp/tunproxy.log
+# pid: /tmp/tunproxy.pid
