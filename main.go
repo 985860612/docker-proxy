@@ -22,7 +22,9 @@ var (
 	flagDaemon  = flag.Bool("d", false, "run in background (daemon mode)")
 	flagLogFile = flag.String("log", "/tmp/tunproxy.log", "log file path (used in daemon mode)")
 	flagPidFile = flag.String("pid", "/tmp/tunproxy.pid", "PID file path")
-	flagConfig  = flag.String("c", "", "config file path (YAML)")
+	flagConfig   = flag.String("c", "", "config file path (YAML)")
+	flagUsername = flag.String("username", "", "proxy authentication username")
+	flagPassword = flag.String("password", "", "proxy authentication password")
 )
 
 // proxyDomains holds the list of domain suffixes to proxy.
@@ -81,10 +83,19 @@ func main() {
 
 	proxyType, proxyAddr := parseProxyURL(*flagProxy)
 
+	// Apply auth from CLI flags (overrides URL-embedded credentials)
+	if *flagUsername != "" {
+		proxyAuth = &ProxyAuth{Username: *flagUsername, Password: *flagPassword}
+	}
+
+	authInfo := ""
+	if proxyAuth != nil {
+		authInfo = fmt.Sprintf(" auth=%s", proxyAuth.Username)
+	}
 	if len(proxyDomains) > 0 {
-		log.Printf("[init] proxy=%s (%s) mode=split domains=[%s]", proxyAddr, proxyType, strings.Join(proxyDomains, ", "))
+		log.Printf("[init] proxy=%s (%s)%s mode=split domains=[%s]", proxyAddr, proxyType, authInfo, strings.Join(proxyDomains, ", "))
 	} else {
-		log.Printf("[init] proxy=%s (%s) mode=global", proxyAddr, proxyType)
+		log.Printf("[init] proxy=%s (%s)%s mode=global", proxyAddr, proxyType, authInfo)
 	}
 
 	// Step 1: Save current routes
@@ -321,6 +332,10 @@ OPTIONS
 
   -v                  Verbose logging (show DNS queries, TCP connections)
 
+  -username <user>    Proxy authentication username
+  -password <pass>    Proxy authentication password
+                      Also supports: -proxy http://user:pass@host:port
+
   -c <path>           Load configuration from YAML file
                       CLI flags override config file values
 
@@ -330,6 +345,8 @@ CONFIG FILE
   over config file values. Example config.yaml:
 
     proxy: http://10.0.0.1:7897
+    username: user
+    password: pass
     domains:
       - docker.io
       - docker.com

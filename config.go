@@ -11,15 +11,17 @@ import (
 
 // Config represents the YAML configuration file structure.
 type Config struct {
-	Proxy   string   `yaml:"proxy"`
-	Domains []string `yaml:"domains"`
-	DNS     string   `yaml:"dns"`
-	Addr    string   `yaml:"addr"`
-	MTU     *int     `yaml:"mtu"`
-	Verbose *bool    `yaml:"verbose"`
-	Daemon  *bool    `yaml:"daemon"`
-	Log     string   `yaml:"log"`
-	Pid     string   `yaml:"pid"`
+	Proxy    string   `yaml:"proxy"`
+	Username string   `yaml:"username"`
+	Password string   `yaml:"password"`
+	Domains  []string `yaml:"domains"`
+	DNS      string   `yaml:"dns"`
+	Addr     string   `yaml:"addr"`
+	MTU      *int     `yaml:"mtu"`
+	Verbose  *bool    `yaml:"verbose"`
+	Daemon   *bool    `yaml:"daemon"`
+	Log      string   `yaml:"log"`
+	Pid      string   `yaml:"pid"`
 }
 
 // loadConfig reads a YAML config file and applies values to flags
@@ -63,6 +65,12 @@ func loadConfig(path string) error {
 	}
 	if cfg.Pid != "" && !explicit["pid"] {
 		*flagPidFile = cfg.Pid
+	}
+	if cfg.Username != "" && !explicit["username"] {
+		*flagUsername = cfg.Username
+	}
+	if cfg.Password != "" && !explicit["password"] {
+		*flagPassword = cfg.Password
 	}
 
 	return nil

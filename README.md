@@ -89,6 +89,8 @@ sudo ./tunproxy stop
 | `-d` | `false` | 后台运行（守护进程模式） |
 | `-log` | `/tmp/tunproxy.log` | 日志文件路径（守护进程模式使用） |
 | `-pid` | `/tmp/tunproxy.pid` | PID 文件路径 |
+| `-username` | _(空)_ | 代理认证用户名 |
+| `-password` | _(空)_ | 代理认证密码 |
 | `-c` | _(空)_ | YAML 配置文件路径 |
 
 ### 配置文件
@@ -103,10 +105,17 @@ sudo ./tunproxy -c config.yaml
 sudo ./tunproxy -c config.yaml -proxy socks5://127.0.0.1:1080
 ```
 
+认证方式有三种（优先级从高到低）：
+1. CLI 参数：`-username user -password pass`
+2. 写在 URL 中：`-proxy http://user:pass@host:port`
+3. 配置文件：`username` / `password` 字段
+
 示例 `config.yaml`（所有字段均为可选，未指定的使用默认值）：
 
 ```yaml
 proxy: http://10.105.15.198:7897
+# username: user
+# password: pass
 domains:
   - docker.io
   - docker.com

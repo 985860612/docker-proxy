@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log"
@@ -13,8 +14,17 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-// parseProxyURL parses "http://host:port" or "socks5://host:port" into type and addr.
-// If no scheme is given, defaults to "http".
+// proxyAuth holds proxy authentication credentials.
+var proxyAuth *ProxyAuth
+
+// ProxyAuth stores username and password for proxy authentication.
+type ProxyAuth struct {
+	Username string
+	Password string
+}
+
+// parseProxyURL parses "http://host:port" or "socks5://user:pass@host:port" into type, addr,
+// and extracts authentication credentials if present.
 func parseProxyURL(raw string) (proxyType, addr string) {
 	if !strings.Contains(raw, "://") {
 		raw = "http://" + raw
@@ -25,6 +35,16 @@ func parseProxyURL(raw string) (proxyType, addr string) {
 	}
 	scheme := strings.ToLower(u.Scheme)
 	host := u.Host
+
+	// Extract auth from URL (e.g. socks5://user:pass@host:port)
+	if u.User != nil {
+		username := u.User.Username()
+		password, _ := u.User.Password()
+		if username != "" {
+			proxyAuth = &ProxyAuth{Username: username, Password: password}
+		}
+	}
+
 	switch scheme {
 	case "socks5", "socks5h":
 		return "socks5", host
@@ -67,7 +87,11 @@ func handleTCP(localConn net.Conn, dst, proxyType, proxyAddr string) {
 }
 
 func dialSOCKS5(proxyAddr, dst string) (net.Conn, error) {
-	dialer, err := proxy.SOCKS5("tcp", proxyAddr, nil, proxy.Direct)
+	var auth *proxy.Auth
+	if proxyAuth != nil {
+		auth = &proxy.Auth{User: proxyAuth.Username, Password: proxyAuth.Password}
+	}
+	dialer, err := proxy.SOCKS5("tcp", proxyAddr, auth, proxy.Direct)
 	if err != nil {
 		return nil, fmt.Errorf("socks5 setup: %w", err)
 	}
@@ -81,7 +105,12 @@ func dialHTTPConnect(proxyAddr, dst string) (net.Conn, error) {
 	}
 
 	// Send CONNECT request
-	req := fmt.Sprintf("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", dst, dst)
+	authHeader := ""
+	if proxyAuth != nil {
+		cred := base64.StdEncoding.EncodeToString([]byte(proxyAuth.Username + ":" + proxyAuth.Password))
+		authHeader = fmt.Sprintf("Proxy-Authorization: Basic %s\r\n", cred)
+	}
+	req := fmt.Sprintf("CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n", dst, dst, authHeader)
 	if _, err := conn.Write([]byte(req)); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("CONNECT write: %w", err)
