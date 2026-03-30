@@ -31,8 +31,8 @@
 ### 编译
 
 ```bash
-git clone git@codeup.aliyun.com:psfintech/tools/docker-proxy.git
-cd docker-proxy
+git clone git@codeup.aliyun.com:psfintech/tools/tunproxy.git
+cd tunproxy
 go mod tidy
 go build -o tunproxy .
 ```
