@@ -16,7 +16,7 @@
 3. **Fake-IP DNS**：拦截 DNS 查询，返回假 IP 并记录 IP↔域名映射
 4. TCP 连接到假 IP 时反查域名，用**域名**发起 HTTP CONNECT / SOCKS5 连接
 5. 代理服务器按域名规则选择线路，避免 IP 直连被拦截
-6. Ctrl+C 停止时自动恢复路由表和 DNS 配置
+6. Ctrl+C 或 `tunproxy stop` 停止时自动恢复路由表和 DNS 配置
 
 ## 安装
 
@@ -35,26 +35,46 @@ go mod tidy
 go build -o tunproxy .
 ```
 
+### 多平台编译
+
+```bash
+bash build.sh
+# 产物在 dist/ 目录：tunproxy-darwin-amd64, tunproxy-darwin-arm64, tunproxy-linux-amd64, tunproxy-linux-arm64
+```
+
 ## 使用
 
 ```bash
-# 基本用法（HTTP 代理）
-sudo ./tunproxy -proxy http://127.0.0.1:7897
-
-# 全局模式：所有流量走代理
+# 基本用法（HTTP 代理，全局模式）
 sudo ./tunproxy -proxy http://127.0.0.1:7897
 
 # 分流模式（推荐）：只有指定域名走代理，其他流量不受影响
-sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io,docker.com,google.com,googleapis.com,gcr.io,ghcr.io
+sudo ./tunproxy -proxy http://127.0.0.1:7897 \
+  -domains docker.io,docker.com,gcr.io,ghcr.io
 
 # SOCKS5 代理
 sudo ./tunproxy -proxy socks5://127.0.0.1:1080 -domains docker.io
 
+# 使用配置文件
+sudo ./tunproxy -c config.yaml
+
+# 后台运行（守护进程模式）
+sudo ./tunproxy -d -proxy http://127.0.0.1:7897 -domains docker.io
+
 # 详细日志
 sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io -v
 
-# 停止：Ctrl+C，路由和 DNS 自动恢复
+# 停止：Ctrl+C（前台）或使用 stop 命令（后台）
+sudo ./tunproxy stop
 ```
+
+### 子命令
+
+| 命令 | 说明 |
+|------|------|
+| `tunproxy stop` | 停止后台运行的 tunproxy（读取 PID 文件发送 SIGTERM） |
+| `tunproxy status` | 查看 tunproxy 是否在运行 |
+| `tunproxy help` | 显示详细帮助信息 |
 
 ### 参数说明
 
@@ -65,7 +85,10 @@ sudo ./tunproxy -proxy http://127.0.0.1:7897 -domains docker.io -v
 | `-dns` | `8.8.8.8:53` | DNS 服务器，用于非代理域名的真实解析 |
 | `-addr` | `198.18.0.1` | TUN 设备 IP 地址 |
 | `-mtu` | `1500` | TUN 设备 MTU |
-| `-v` | `false` | 启用详细日志 |
+| `-v` | `false` | 启用详细日志（DNS 查询、TCP 连接） |
+| `-d` | `false` | 后台运行（守护进程模式） |
+| `-log` | `/tmp/tunproxy.log` | 日志文件路径（守护进程模式使用） |
+| `-pid` | `/tmp/tunproxy.pid` | PID 文件路径 |
 | `-c` | _(空)_ | YAML 配置文件路径 |
 
 ### 配置文件
@@ -80,7 +103,7 @@ sudo ./tunproxy -c config.yaml
 sudo ./tunproxy -c config.yaml -proxy socks5://127.0.0.1:1080
 ```
 
-示例 `config.yaml`：
+示例 `config.yaml`（所有字段均为可选，未指定的使用默认值）：
 
 ```yaml
 proxy: http://10.105.15.198:7897
@@ -92,10 +115,37 @@ domains:
   - k8s.io
   - nvcr.io
 dns: 8.8.8.8:53
+addr: 198.18.0.1
+mtu: 1500
 verbose: false
+daemon: false
+log: /tmp/tunproxy.log
+pid: /tmp/tunproxy.pid
 ```
 
-所有字段均为可选，未指定的字段使用默认值。
+参见 `config.yaml.example` 获取完整示例。
+
+### 守护进程模式
+
+使用 `-d` 参数可在后台运行，日志写入文件：
+
+```bash
+# 启动后台进程
+sudo ./tunproxy -d -proxy http://10.0.0.1:7897 \
+  -domains docker.io,docker.com,gcr.io,ghcr.io
+
+# 或通过配置文件（config.yaml 中设置 daemon: true）
+sudo ./tunproxy -c config.yaml
+
+# 查看状态
+tunproxy status
+
+# 查看日志
+tail -f /tmp/tunproxy.log
+
+# 停止
+sudo tunproxy stop
+```
 
 ### 分流模式 vs 全局模式
 
@@ -105,6 +155,15 @@ verbose: false
 | DNS | 匹配域名返回 fake IP，其他走真实 DNS | 所有域名返回 fake IP |
 | 系统影响 | 极小，不影响其他应用 | 所有网络流量经过代理 |
 | 适用场景 | 只需 Docker/Google 走代理 | 需要全局翻墙 |
+
+### 常用域名列表
+
+| 场景 | 域名 |
+|------|------|
+| Docker | `docker.io,docker.com,gcr.io,ghcr.io,nvcr.io,k8s.io` |
+| Google | `google.com,googleapis.com,googlevideo.com,gstatic.com` |
+| GitHub | `github.com,githubusercontent.com,ghcr.io` |
+| AI/ML | `huggingface.co,openai.com,anthropic.com` |
 
 ## 典型场景
 
@@ -120,17 +179,23 @@ docker pull nginx:alpine
 docker pull pytorch/pytorch:latest
 ```
 
+或使用配置文件：
+
+```bash
+sudo ./tunproxy -c config.yaml
+```
+
 ## 平台支持
 
 | 平台 | 状态 | TUN 实现 | 路由管理 | DNS 劫持 |
 |------|------|----------|----------|----------|
 | Linux (x86_64/arm64) | 已测试 | /dev/net/tun | ip route | resolvectl |
-| macOS (Apple Silicon) | 已测试 | wireguard/tun | route | ifconfig |
+| macOS (Intel/Apple Silicon) | 已测试 | wireguard/tun | route | ifconfig |
 
 ## 项目结构
 
 ```
-├── main.go            # 入口，参数解析，信号处理
+├── main.go            # 入口，参数解析，子命令，信号处理
 ├── config.go          # YAML 配置文件加载
 ├── tun.go             # TUN 设备与 gVisor 之间的数据桥接
 ├── tun_darwin.go      # macOS: TUN 创建和配置 (wireguard/tun)
@@ -140,7 +205,9 @@ docker pull pytorch/pytorch:latest
 ├── dns.go             # DNS 请求处理，Fake-IP 分配
 ├── fakeip.go          # Fake-IP 池管理和 DNS 响应构建
 ├── route_darwin.go    # macOS 路由表保存/恢复
-└── route_linux.go     # Linux 路由表保存/恢复
+├── route_linux.go     # Linux 路由表保存/恢复
+├── build.sh           # 多平台编译脚本
+└── config.yaml.example # 配置文件示例
 ```
 
 ## 工作机制详解
