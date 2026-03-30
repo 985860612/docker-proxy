@@ -1,5 +1,7 @@
 # tunproxy
 
+[English](README_EN.md) | 中文
+
 基于 TUN 虚拟网卡的全局透明代理工具。启动后系统所有流量（包括 Docker）自动走代理，无需为每个应用单独配置。
 
 ## 原理
